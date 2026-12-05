@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-workspace-chooser
+      name: '@muou000/dsh-workspace-chooser'
+      config: {}

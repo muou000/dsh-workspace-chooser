@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workspace chooser",
+    "description": "Provides a unified DSH workspace chooser with local folder support and extension points for WSL and remote workspace providers."
+  }
+}

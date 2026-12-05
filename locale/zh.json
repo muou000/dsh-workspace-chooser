@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "工作区选择器",
+    "description": "提供统一的 DSH 工作区选择器，支持本地文件夹，并为 WSL 和远程工作区 provider 提供扩展入口。"
+  }
+}

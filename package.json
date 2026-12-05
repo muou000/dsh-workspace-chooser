@@ -1,0 +1,30 @@
+{
+  "name": "@muou000/dsh-workspace-chooser",
+  "version": "0.1.0",
+  "description": "Unified DSH workspace chooser with local-folder and provider extension support.",
+  "type": "module",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/muou000/dsh-workspace-chooser.git" },
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["index.js", "client.js", "client/*.js", "locale", "icon.svg", "README.md", "LICENSE", "cordis.patch.yml", "scripts", ".github"],
+  "scripts": {
+    "build:client": "node scripts/build-client.mjs",
+    "check": "node --check client.js && node --check client/chooser.js && node --check client/folder-browser.js && npm pack --dry-run"
+  },
+  "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-workspace"]
+    }
+  }
+}
