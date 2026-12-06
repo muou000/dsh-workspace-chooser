@@ -203,42 +203,38 @@ window.__ModuleLoader__.load({
     return service
   }
 
+  function registerFlows(ctx, service) {
+    for (const hole of ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow']) {
+      ctx.slots.inject(hole, () => ctx.slots.register({
+        name: hole,
+        id: 'dsh-ssh.workspace-chooser',
+        priority: -20,
+        inject: () => ({ service }),
+      }, FlowOccupant))
+    }
+  }
+
   return {
-    inject: ['locale', 'uiWorkspace'],
+    inject: ['locale', 'uiWorkspace', 'slots'],
     makeService,
     apply(ctx) {
-      try {
-        const registered = ctx.locale?.register?.(NS, labels)
-        if (typeof registered === 'function') ctx.effect?.(() => registered, 'dsh-ssh: chooser dictionaries')
-      } catch { /* locale is optional in lightweight hosts */ }
+      ctx.effect(() => ctx.locale.register(NS, labels), 'workspace chooser dictionaries')
       const t = text(ctx)
-      let service = ctx.workspaceChooser
-      const ownsService = !service || typeof service.register !== 'function'
-      let localDispose
-      if (ownsService) {
-        service = makeService(ctx, t)
-        try { ctx.provide?.('workspaceChooser', service) } catch { /* plain client harnesses have no provide */ }
-        try { if (!ctx.workspaceChooser) ctx.workspaceChooser = service } catch { /* Cordis properties may be read-only */ }
-      } else {
-        // A host may expose the registry before this factory runs. Register only the
-        // local provider here so SSH and WSL can add their providers independently.
-        localDispose = service.register(localDefinition(ctx, t))
+      // A host can supply the registry; follow its lifetime without making it a
+      // prerequisite for starting this plugin when we are the provider.
+      if (ctx.get('workspaceChooser', false)) {
+        ctx.inject(['workspaceChooser'], host => {
+          const service = host.workspaceChooser
+          host.effect(() => service.register(localDefinition(host, t)), 'local workspace provider')
+          registerFlows(host, service)
+        })
+        return
       }
-       const disposeService = ctx.reflect?.provide?.('workspaceChooser', service)
-      ctx.effect?.(() => {
-        const stops = []
-        for (const hole of ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow']) {
-          const stop = ctx.slots?.inject?.(hole, () => ctx.slots.register({
-            name: hole,
-            id: 'dsh-ssh.workspace-chooser',
-            priority: -20,
-            inject: () => ({ service }),
-          }, FlowOccupant))
-          if (stop) stops.push(stop)
-        }
-        return () => { for (const stop of stops.reverse()) stop?.(); localDispose?.(); if (ownsService) service.dispose?.(); disposeService?.() }
-      }, 'dsh-ssh: chooser lifetime')
-      return service
+
+      const service = makeService(ctx, t)
+      ctx.provide('workspaceChooser', service)
+      ctx.effect(() => () => service.dispose(), 'workspace chooser registry')
+      registerFlows(ctx, service)
     },
   }
 })(require) },

@@ -1,6 +1,6 @@
 {
   "name": "@muou000/dsh-workspace-chooser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Unified DSH workspace chooser with local-folder and provider extension support.",
   "type": "module",
   "license": "MIT",
