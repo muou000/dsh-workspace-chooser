@@ -44,23 +44,73 @@ window.__ModuleLoader__.load({
   const NS = 'dshSshChooser'
   const labels = {
     zh: {
-      title: '添加工作区', choose: '选择工作区类型', local: '本地文件夹', localDesc: '使用 DSH 主机上的目录', native: '打开系统文件夹选择器', browse: '浏览文件夹', back: '返回', cancel: '取消', close: '关闭', open: '打开', loading: '加载中…', empty: '没有子文件夹', edit: '编辑路径', go: '前往', newFolder: '新建文件夹', create: '创建', folderName: '文件夹名称', error: '无法打开文件夹选择器', unavailable: '当前无法选择本地文件夹。请返回选择其他工作区类型。',
+      title: '添加工作区', choose: '选择要添加的目录。', local: '本地文件夹', localDesc: 'DSH 主机上的目录',
+      native: '选择文件夹…', browse: '浏览文件夹', back: '返回', cancel: '取消', close: '关闭',
+      open: '选择此文件夹', loading: '加载中…', empty: '没有子文件夹', edit: '输入路径', go: '前往',
+      newFolder: '新建文件夹', create: '创建', folderName: '文件夹名称', unavailable: '此环境未启用本地文件夹选择器。',
+      continue: '打开选择器', moreTypes: '其他工作区类型由已启用且受当前主机支持的 SSH、WSL 插件提供。',
     },
     en: {
-      title: 'Add workspace', choose: 'Choose a workspace type', local: 'Local folder', localDesc: 'Use a directory on the DSH host', native: 'Open system folder picker', browse: 'Browse folders', back: 'Back', cancel: 'Cancel', close: 'Close', open: 'Open', loading: 'Loading…', empty: 'No subfolders', edit: 'Edit path', go: 'Go', newFolder: 'New folder', create: 'Create', folderName: 'Folder name', error: 'Could not open the folder picker', unavailable: 'Local folder selection is unavailable. Go back to choose another workspace type.',
+      title: 'Add workspace', choose: 'Select a folder to add.', local: 'Local folder', localDesc: 'A directory on the DSH host',
+      native: 'Choose folder…', browse: 'Browse folders', back: 'Back', cancel: 'Cancel', close: 'Close',
+      open: 'Select this folder', loading: 'Loading…', empty: 'No subfolders', edit: 'Enter path', go: 'Go',
+      newFolder: 'New folder', create: 'Create', folderName: 'Folder name', unavailable: 'Local folder selection is unavailable here.',
+      continue: 'Open picker', moreTypes: 'SSH and WSL are available when their plugins are enabled and supported by this host.',
     },
   }
 
+  const styles = `
+    .dsh-chooser-root{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;pointer-events:auto}
+    .dsh-chooser-mask{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1)}
+    .dsh-chooser-card{position:relative;display:flex;flex-direction:column;gap:16px;box-sizing:border-box;width:min(100%,920px);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(14px,3vw,24px);border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit}
+    .dsh-chooser-card[data-legacy]{width:min(100%,640px)}
+    .dsh-chooser-card:focus{outline:none}
+    .dsh-chooser-head,.dsh-chooser-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .dsh-chooser-head{justify-content:space-between}
+    .dsh-chooser-title{margin:0;font-size:18px;line-height:1.4;font-weight:650}
+    .dsh-chooser-sub,.dsh-chooser-hint,.dsh-chooser-description{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
+    .dsh-chooser-sub{font-size:13px;margin-top:4px}
+    .dsh-chooser-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px}
+    .dsh-chooser-tiles:has(> :only-child){grid-template-columns:minmax(0,1fr)}
+    .dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+    .dsh-chooser-jump{display:none}
+    @media (max-width:780px){
+      .dsh-chooser-tiles,.dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+      .dsh-chooser-tile:last-child:nth-child(odd){grid-column:1/-1}
+      .dsh-chooser-jump{display:flex}
+    }
+    @media (max-width:540px){
+      .dsh-chooser-tiles,.dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:minmax(0,1fr)}
+    }
+    .dsh-chooser-tile{min-width:0;display:grid;align-content:start;gap:14px;padding:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;scroll-margin-block:12px}
+    .dsh-chooser-tile:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:-2px}
+    .dsh-chooser-tile-head{display:flex;gap:10px;align-items:flex-start}
+    .dsh-chooser-tile-title{margin:0;font-size:14px;line-height:20px;font-weight:650}
+    .dsh-chooser-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+    .dsh-chooser-local{min-width:0;display:grid;gap:10px}
+    .dsh-chooser-button,.dsh-chooser-input{box-sizing:border-box;min-height:32px;padding:5px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
+    .dsh-chooser-button{cursor:pointer}
+    .dsh-chooser-button:hover:not(:disabled),.dsh-chooser-item:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+    .dsh-chooser-button.dsh-chooser-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-2)}
+    .dsh-chooser-button.dsh-chooser-primary:hover:not(:disabled){opacity:.85}
+    .dsh-chooser-button:disabled,.dsh-chooser-item:disabled{opacity:.5;cursor:default}
+    .dsh-chooser-button:focus-visible,.dsh-chooser-input:focus-visible,.dsh-chooser-item:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px}
+    .dsh-chooser-close{min-width:32px;font-size:18px;line-height:1}
+    .dsh-chooser-input{flex:1;min-width:80px;width:100%}
+    .dsh-chooser-footer{display:flex;justify-content:flex-end}
+    .dsh-chooser-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px;overflow-wrap:anywhere}
+    .dsh-chooser-path{font:inherit;font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+    .dsh-chooser-browser-list{display:grid;gap:2px;max-height:160px;overflow:auto;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px}
+    .dsh-chooser-browser-list>.dsh-chooser-hint{padding:6px}
+    .dsh-chooser-item{display:flex;align-items:center;gap:8px;min-width:0;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;text-align:start;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}
+    .dsh-chooser-item span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  `
+
   function text(ctx) {
-    const fallback = labels.en
-    let translate
-    try { translate = ctx.locale?.bind?.(NS) } catch { translate = null }
+    const translate = ctx.locale.bind(NS)
     return key => {
-      if (typeof translate === 'function') {
-        const value = translate(key)
-        if (value && value !== key) return value
-      }
-      return fallback[key] ?? key
+      const value = translate(key)
+      return value && value !== key ? value : labels.en[key] ?? key
     }
   }
 
@@ -77,19 +127,15 @@ window.__ModuleLoader__.load({
         if (!definition || typeof definition.id !== 'string' || !definition.id || typeof definition.render !== 'function') {
           throw new TypeError('workspaceChooser.register requires id and render')
         }
-        entries.set(definition.id, { ...definition })
+        const entry = { ...definition }
+        entries.set(entry.id, entry)
         refresh()
-        let active = true
         return () => {
-          if (!active) return
-          active = false
-          if (entries.get(definition.id)?.render === definition.render) {
-            entries.delete(definition.id)
-            refresh()
-          }
+          if (entries.get(entry.id) !== entry) return
+          entries.delete(entry.id)
+          refresh()
         }
       },
-      list() { return snapshot },
       clear() {
         if (!entries.size) return
         entries.clear()
@@ -100,48 +146,102 @@ window.__ModuleLoader__.load({
     }
   }
 
-  function Button({ t, children, className = '', ...props }) {
+  function Button({ children, className = '', ...props }) {
     return h('button', { type: 'button', ...props, className: `dsh-chooser-button ${className}` }, children)
   }
 
-  function Frame({ t, children, onCancel, onKeyDown, cardRef, wide = false }) {
-    return h(React.Fragment, null,
-      h('style', null, `.dsh-chooser-root{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:auto}.dsh-chooser-mask{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1);backdrop-filter:var(--dsw-mask-blur,blur(2px))}.dsh-chooser-card{position:relative;z-index:1;display:flex;flex-direction:column;gap:14px;box-sizing:border-box;width:min(${wide ? '680px' : '440px'},100%);max-height:min(680px,100dvh - 32px);overflow:auto;padding:20px 24px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-panel,12px);background:var(--dsw-alias-bg-layer-2);box-shadow:var(--dsw-elevation-prominent,0 12px 40px #0003);color:var(--dsw-alias-label-primary)}.dsh-chooser-card:focus{outline:none}.dsh-chooser-head{display:flex;align-items:center;gap:8px}.dsh-chooser-title{margin:0;flex:1;font-size:16px;line-height:24px;font-weight:600}.dsh-chooser-sub{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px}.dsh-chooser-menu{display:flex;flex-direction:column;gap:6px}.dsh-chooser-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:8px;background:transparent;text-align:left;color:var(--dsw-alias-label-primary);cursor:pointer}.dsh-chooser-item:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.dsh-chooser-item:disabled{opacity:.5;cursor:default}.dsh-chooser-item-text{display:flex;flex-direction:column;gap:2px;min-width:0}.dsh-chooser-item-title{font-size:14px;font-weight:550}.dsh-chooser-item-desc,.dsh-chooser-hint{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.dsh-chooser-button{box-sizing:border-box;min-height:32px;padding:5px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}.dsh-chooser-button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.dsh-chooser-button:disabled{opacity:.5;cursor:default}.dsh-chooser-primary{border-color:transparent;background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-on-color,var(--dsw-alias-bg-layer-2))}.dsh-chooser-error{color:var(--dsw-alias-state-error-primary);font-size:12px;overflow-wrap:anywhere}.dsh-chooser-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end}.dsh-chooser-spacer{flex:1}.dsh-chooser-browser-list{display:flex;flex-direction:column;gap:2px;min-height:140px;max-height:340px;overflow:auto;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;padding:4px}.dsh-chooser-browser-input{box-sizing:border-box;min-width:0;height:32px;padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}`),
-      h('div', { className: 'dsh-chooser-root' },
-        h('div', { className: 'dsh-chooser-mask', onMouseDown: onCancel }),
-        h('div', { className: 'dsh-chooser-card', role: 'dialog', 'aria-modal': true, 'aria-label': t('title'), tabIndex: -1, ref: cardRef, onKeyDown }, children)))
-  }
-
-  function useDialogKeys(ref, onCancel) {
-    return event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel(); return }
-      if (event.key !== 'Tab' || !ref.current) return
-      const focusable = [...ref.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')]
-      if (!focusable.length) return
-      const first = focusable[0], last = focusable[focusable.length - 1], active = ref.current.ownerDocument.activeElement
-      if (event.shiftKey && (active === first || active === ref.current)) { event.preventDefault(); last.focus() }
-      else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus() }
+  function Icon({ kind, children }) {
+    const paths = {
+      local: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+      wsl: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 9l3 3-3 3 M13 15h4',
+      ssh: 'M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01 M12 7h5 M12 17h5',
     }
+    const path = Object.hasOwn(paths, kind) ? paths[kind] : null
+    return h('span', { 'aria-hidden': true, className: 'dsh-chooser-icon' }, path
+      ? h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: path }))
+      : children || '▰')
   }
 
-  function FolderBrowser({ t, list, create, onPicked, onBack, onCancel, busy }) {
-    const [path, setPath] = React.useState('')
+  function dialogKeys(event, dialog, onCancel) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const focusable = [...dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+      .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length)
+    const first = focusable[0], last = focusable.at(-1), active = dialog.ownerDocument.activeElement
+    if (!first) { event.preventDefault(); return }
+    if (event.shiftKey && (active === first || active === dialog)) { event.preventDefault(); last.focus() }
+    else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus() }
+  }
+
+  function Frame({ t, children, onCancel, legacy = false }) {
+    const cardRef = React.useRef(null)
+    React.useLayoutEffect(() => {
+      const dialog = cardRef.current
+      const document = dialog.ownerDocument
+      const previous = document.activeElement
+      const keepFocus = event => { if (!dialog.contains(event.target)) dialog.focus() }
+      dialog.focus()
+      document.addEventListener('focusin', keepFocus)
+      return () => {
+        document.removeEventListener('focusin', keepFocus)
+        if (previous?.isConnected && (dialog.contains(document.activeElement) || document.activeElement === document.body)) previous.focus()
+      }
+    }, [])
+    React.useEffect(() => {
+      const dialog = cardRef.current
+      const document = dialog.ownerDocument
+      // Removing a focused input or folder row can put focus back on <body>.
+      const capture = event => {
+        if (dialog.contains(event.target) || !['Escape', 'Tab'].includes(event.key)) return
+        dialog.focus()
+        dialogKeys(event, dialog, onCancel)
+      }
+      document.addEventListener('keydown', capture, true)
+      return () => document.removeEventListener('keydown', capture, true)
+    }, [onCancel])
+    return h(React.Fragment, null,
+      h('style', null, styles),
+      h('div', { className: 'dsh-chooser-root' },
+        h('div', { className: 'dsh-chooser-mask', 'aria-hidden': true, onMouseDown: onCancel }),
+        h('div', {
+          className: 'dsh-chooser-card', role: 'dialog', 'aria-modal': true, 'aria-label': t('title'),
+          tabIndex: -1, ref: cardRef, 'data-legacy': legacy ? '' : undefined,
+          onKeyDown: event => dialogKeys(event, event.currentTarget, onCancel),
+        }, children)))
+  }
+
+  function FolderBrowser({ t, list, create, onPicked, busy }) {
     const [listing, setListing] = React.useState(null)
-    const [loading, setLoading] = React.useState(false)
+    const [loading, setLoading] = React.useState(true)
     const [error, setError] = React.useState(null)
     const [editing, setEditing] = React.useState(false)
     const [draft, setDraft] = React.useState('')
     const [newName, setNewName] = React.useState(null)
     const active = React.useRef(null)
-    const load = React.useCallback(async next => {
+    const pathRef = React.useRef(null)
+    const closeEditor = (event, close) => {
+      if (event?.type === 'keydown') {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      pathRef.current?.focus()
+      close()
+    }
+    const load = React.useCallback(async path => {
       active.current?.abort()
       const controller = new AbortController()
       active.current = controller
-      setLoading(true); setError(null)
+      setLoading(true)
+      setError(null)
       try {
-        const value = await list(next || undefined, controller.signal)
-        if (controller.signal.aborted) return
-        setListing(value); setPath(value.path); setDraft(value.path)
+        const value = await list(path || undefined, controller.signal)
+        if (!controller.signal.aborted) setListing(value)
       } catch (reason) {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
@@ -149,9 +249,18 @@ window.__ModuleLoader__.load({
       }
     }, [list])
     React.useEffect(() => { load(); return () => active.current?.abort() }, [load])
-    const entries = Array.isArray(listing?.entries) ? listing.entries : []
-    const crumbs = Array.isArray(listing?.crumbs) && listing.crumbs.length ? listing.crumbs : [{ name: path || '/', path: path || '/' }]
-    const submitPath = event => { event.preventDefault(); const value = draft.trim(); setEditing(false); if (value) load(value) }
+    const entries = listing?.entries ?? []
+    const parent = listing?.crumbs?.at(-2)
+    const navigate = path => {
+      pathRef.current?.focus()
+      load(path)
+    }
+    const submitPath = event => {
+      event.preventDefault()
+      if (!draft.trim()) return
+      setEditing(false)
+      navigate(draft.trim())
+    }
     const createFolder = async event => {
       event.preventDefault()
       const name = (newName || '').trim()
@@ -159,42 +268,47 @@ window.__ModuleLoader__.load({
       active.current?.abort()
       const request = new AbortController()
       active.current = request
-      setLoading(true); setError(null)
+      setLoading(true)
+      setError(null)
       try {
-        const next = await create(listing.path, name)
+        const path = await create(listing.path, name)
         if (request.signal.aborted) return
         setNewName(null)
-        await load(next)
+        await load(path)
       } catch (reason) {
-        if (!request.signal.aborted) { setLoading(false); setError(reason instanceof Error ? reason.message : String(reason)) }
+        if (!request.signal.aborted) {
+          setLoading(false)
+          setError(reason instanceof Error ? reason.message : String(reason))
+        }
       }
     }
     return h(React.Fragment, null,
-      h('div', { className: 'dsh-chooser-head' },
-        h(Button, { t, onClick: onBack, disabled: busy, 'aria-label': t('back') }, '‹'),
-        h('h2', { className: 'dsh-chooser-title' }, t('browse')),
-        h(Button, { t, onClick: onCancel, disabled: busy, 'aria-label': t('close') }, '×')),
       editing ? h('form', { className: 'dsh-chooser-actions', onSubmit: submitPath },
-        h('input', { className: 'dsh-chooser-browser-input', value: draft, autoFocus: true, 'aria-label': t('edit'), onChange: event => setDraft(event.target.value) }),
-        h(Button, { t, type: 'submit', className: 'dsh-chooser-primary', disabled: busy || loading || !draft.trim() }, t('go')))
-        : h('div', { className: 'dsh-chooser-actions', style: { justifyContent: 'flex-start', overflow: 'auto' } },
-          crumbs.map((crumb, index) => h(React.Fragment, { key: `${crumb.path}-${index}` }, index > 0 && h('span', null, '›'), h(Button, { t, onClick: () => load(crumb.path), disabled: busy || loading }, crumb.name))),
-          h(Button, { t, onClick: () => { setDraft(path); setEditing(true) }, disabled: busy || loading }, t('edit'))),
+        h('input', { className: 'dsh-chooser-input', value: draft, autoFocus: true, 'aria-label': t('edit'), onChange: event => setDraft(event.target.value), onKeyDown: event => closeEditor(event, () => setEditing(false)) }),
+        h(Button, { type: 'submit', disabled: busy || loading || !draft.trim() }, t('go')),
+        h(Button, { onClick: event => closeEditor(event, () => setEditing(false)) }, t('cancel')))
+        : h('div', { className: 'dsh-chooser-actions' },
+          parent && h(Button, { onClick: () => navigate(parent.path), disabled: busy || loading, title: parent.path }, `↑ ${parent.name}`),
+          h(Button, { onClick: () => { setDraft(listing?.path ?? ''); setEditing(true) }, disabled: busy || loading }, t('edit'))),
+      h('div', { ref: pathRef, tabIndex: -1, className: 'dsh-chooser-path', dir: 'auto' }, listing?.path || t('browse')),
       error && h('div', { className: 'dsh-chooser-error', role: 'alert' }, error),
-      h('div', { className: 'dsh-chooser-browser-list', role: 'list', 'aria-busy': loading },
+      h('div', { className: 'dsh-chooser-browser-list', 'aria-busy': loading },
         loading && h('div', { className: 'dsh-chooser-hint', role: 'status' }, t('loading')),
         !loading && !error && listing && entries.length === 0 && h('div', { className: 'dsh-chooser-hint' }, t('empty')),
-        !loading && entries.map(entry => h('button', { key: entry.path, type: 'button', className: 'dsh-chooser-item', onClick: () => load(entry.path), disabled: busy, title: entry.path }, h('span', null, '▰'), h('span', { className: 'dsh-chooser-item-title' }, entry.name)))),
+        !loading && entries.map(entry => h('button', { key: entry.path, type: 'button', className: 'dsh-chooser-item', onClick: () => navigate(entry.path), disabled: busy, title: entry.path },
+          h('span', { 'aria-hidden': true }, '›'), h('span', null, entry.name)))),
+      create && newName !== null && h('form', { className: 'dsh-chooser-actions', onSubmit: createFolder },
+        h('input', { className: 'dsh-chooser-input', value: newName, autoFocus: true, 'aria-label': t('folderName'), placeholder: t('folderName'), onChange: event => setNewName(event.target.value), onKeyDown: event => closeEditor(event, () => setNewName(null)) }),
+        h(Button, { type: 'submit', disabled: busy || loading || !newName.trim() }, t('create')),
+        h(Button, { disabled: loading, onClick: event => closeEditor(event, () => setNewName(null)) }, t('cancel'))),
       h('div', { className: 'dsh-chooser-actions' },
-        create && (newName === null ? h(Button, { t, onClick: () => setNewName(''), disabled: busy || loading || !listing }, t('newFolder'))
-          : h('form', { onSubmit: createFolder }, h('input', { value: newName, autoFocus: true, 'aria-label': t('folderName'), placeholder: t('folderName'), onChange: event => setNewName(event.target.value) }), h(Button, { t, type: 'submit', disabled: busy || loading || !newName.trim() }, t('create')))),
-        h('span', { className: 'dsh-chooser-spacer' }), h(Button, { t, onClick: onCancel, disabled: busy }, t('cancel')),
-        h(Button, { t, className: 'dsh-chooser-primary', onClick: () => onPicked(listing.path), disabled: busy || loading || !listing }, t('open'))))
+        h(Button, { className: 'dsh-chooser-primary', onClick: () => onPicked(listing.path), disabled: busy || loading || !!error || !listing?.path }, t('open')),
+        create && newName === null && h(Button, { onClick: () => setNewName(''), disabled: busy || loading || !!error || !listing }, t('newFolder'))))
   }
 
-  function LocalProvider({ t, source, onPicked, onBack, onCancel, busy }) {
+  function LocalProvider({ t, source, onPicked, busy }) {
     const picker = React.useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
-    const [view, setView] = React.useState('choose')
+    const [browse, setBrowse] = React.useState(false)
     const [error, setError] = React.useState(null)
     const [nativeBusy, setNativeBusy] = React.useState(false)
     const pending = React.useRef(null)
@@ -203,12 +317,11 @@ window.__ModuleLoader__.load({
       if (!picker.pick || busy || pending.current) return
       const request = new AbortController()
       pending.current = request
-      setNativeBusy(true); setError(null)
+      setNativeBusy(true)
+      setError(null)
       try {
         const path = await picker.pick()
-        if (request.signal.aborted || source.getSnapshot().pick !== picker.pick) return
-        if (path == null) onCancel()
-        else onPicked(path)
+        if (!request.signal.aborted && path != null && source.getSnapshot().pick === picker.pick) onPicked(path)
       } catch (reason) {
         if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
@@ -216,39 +329,66 @@ window.__ModuleLoader__.load({
         if (!request.signal.aborted) setNativeBusy(false)
       }
     }
-    if (view === 'browse' && picker.list) return h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, onBack: () => setView('choose'), onCancel, busy })
-    return h(React.Fragment, null,
-      h('div', { className: 'dsh-chooser-head' }, h(Button, { t, onClick: onBack, disabled: busy, 'aria-label': t('back') }, '‹'), h('h2', { className: 'dsh-chooser-title' }, t('local')), h(Button, { t, onClick: onCancel, disabled: busy, 'aria-label': t('close') }, '×')),
-      h('p', { className: 'dsh-chooser-sub' }, t(picker.pick || picker.list ? 'localDesc' : 'unavailable')),
-      h('div', { className: 'dsh-chooser-menu' },
-        picker.pick && h(Button, { t, className: 'dsh-chooser-item', onClick: pickNative, disabled: busy || nativeBusy }, h('span', { 'aria-hidden': true }, '▣'), h('span', { className: 'dsh-chooser-item-title' }, t('native'))),
-        picker.list && h(Button, { t, className: 'dsh-chooser-item', onClick: () => { setError(null); setView('browse') }, disabled: busy || nativeBusy }, h('span', { 'aria-hidden': true }, '▰'), h('span', { className: 'dsh-chooser-item-title' }, t('browse')))),
-      nativeBusy && h('div', { className: 'dsh-chooser-hint', role: 'status' }, t('loading')),
-      error && h('div', { className: 'dsh-chooser-error', role: 'alert' }, error),
-      h('div', { className: 'dsh-chooser-actions' }, h('span', { className: 'dsh-chooser-spacer' }), h(Button, { t, onClick: onCancel, disabled: busy }, t('cancel'))))
+    const showBrowser = picker.list && (browse || !picker.pick)
+    return h('div', { className: 'dsh-chooser-local' },
+      (picker.pick || (picker.list && !showBrowser)) && h('div', { className: 'dsh-chooser-actions' },
+        picker.pick && h(Button, { onClick: pickNative, disabled: busy || nativeBusy }, t('native')),
+        picker.list && !showBrowser && h(Button, { onClick: () => setBrowse(true), disabled: busy || nativeBusy }, t('browse'))),
+      !picker.pick && !picker.list && h('p', { className: 'dsh-chooser-hint' }, t('unavailable')),
+      nativeBusy && h('p', { className: 'dsh-chooser-hint', role: 'status' }, t('loading')),
+      error && h('p', { className: 'dsh-chooser-error', role: 'alert' }, error),
+      showBrowser && h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, busy: busy || nativeBusy }))
   }
 
-  function Chooser({ service, t, open = true, provider, onPicked, onBack, onCancel, busy = false }) {
+  function resolve(value) { return typeof value === 'function' ? value() : value }
+
+  function ProviderTile({ id, item, t, callback, openLegacy }) {
+    const title = resolve(item.label) || item.id
+    const description = resolve(item.description)
+    return h('section', { id, className: 'dsh-chooser-tile', 'aria-label': title, tabIndex: -1 },
+      h('div', { className: 'dsh-chooser-tile-head' },
+        h(Icon, { kind: item.id }, item.icon),
+        h('div', null,
+          h('h3', { className: 'dsh-chooser-tile-title' }, title),
+          description && h('p', { className: 'dsh-chooser-description' }, description))),
+      typeof item.renderInline === 'function'
+        ? h(item.renderInline, callback)
+        : h(Button, { disabled: callback.busy, onClick: () => openLegacy(item.id) }, t('continue')))
+  }
+
+  function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false }) {
     const entries = React.useSyncExternalStore(service.subscribe, service.getSnapshot, service.getSnapshot)
-    const [selected, setSelected] = React.useState(provider || '')
-    const cardRef = React.useRef(null)
-    React.useEffect(() => { if (open) cardRef.current?.focus() }, [open, selected])
-    if (!open) return null
+    const instance = React.useId()
+    const tileId = item => `${instance}-${item.id}`
+    const [legacy, setLegacy] = React.useState(provider || '')
     const cancel = () => { if (!busy) onCancel?.() }
-    const current = entries.find(item => item.id === selected)
-    const tLocal = t
-    const callback = { onPicked: path => onPicked?.(path), onBack: () => { if (!busy) { setSelected(''); onBack?.() } }, onCancel: cancel, busy }
+    const callback = { onPicked: path => onPicked?.(path), onCancel: cancel, busy }
+    const current = entries.find(item => item.id === legacy && typeof item.renderInline !== 'function')
     if (current) {
-      const Component = current.render
-      const child = h(Component, { ...callback })
-      if (Component.selfFramed || current.selfFramed) return child
-      return h(Frame, { t: tLocal, onCancel: cancel, cardRef, onKeyDown: useDialogKeys(cardRef, cancel), wide: !!current.wide }, child)
+      const back = () => { if (!busy) { setLegacy(''); onBack?.() } }
+      const child = h(current.render, { ...callback, onBack: back })
+      if (current.selfFramed || current.render.selfFramed) return child
+      return h(Frame, { t, onCancel: cancel, legacy: true },
+        h('div', { className: 'dsh-chooser-head' },
+          h('h2', { className: 'dsh-chooser-title' }, resolve(current.label) || current.id),
+          h(Button, { onClick: back, disabled: busy }, t('back'))), child)
     }
-    return h(Frame, { t: tLocal, onCancel: cancel, cardRef, onKeyDown: useDialogKeys(cardRef, cancel) },
-      h('div', { className: 'dsh-chooser-head' }, h('h2', { className: 'dsh-chooser-title' }, tLocal('title')), h(Button, { t: tLocal, onClick: cancel, disabled: busy, 'aria-label': tLocal('close') }, '×')),
-      h('p', { className: 'dsh-chooser-sub' }, tLocal('choose')),
-      h('div', { className: 'dsh-chooser-menu' }, entries.map(item => h(Button, { key: item.id, t: tLocal, className: 'dsh-chooser-item', onClick: () => setSelected(item.id), disabled: busy }, h('span', { 'aria-hidden': true }, item.icon || '▰'), h('span', { className: 'dsh-chooser-item-text' }, h('span', { className: 'dsh-chooser-item-title' }, typeof item.label === 'function' ? item.label() : item.label || item.id), item.description && h('span', { className: 'dsh-chooser-item-desc' }, item.description))))),
-      h('div', { className: 'dsh-chooser-actions' }, h('span', { className: 'dsh-chooser-spacer' }), h(Button, { t: tLocal, onClick: cancel, disabled: busy }, tLocal('cancel'))))
+    return h(Frame, { t, onCancel: cancel },
+      h('div', { className: 'dsh-chooser-head' },
+        h('div', null,
+          h('h2', { className: 'dsh-chooser-title' }, t('title')),
+          h('p', { className: 'dsh-chooser-sub' }, t('choose'))),
+        h(Button, { onClick: cancel, disabled: busy, className: 'dsh-chooser-close', 'aria-label': t('close') }, '×')),
+      entries.length > 1 && h('div', { className: 'dsh-chooser-actions dsh-chooser-jump' }, entries.map(item => h(Button, {
+        key: item.id, 'aria-controls': tileId(item), onClick: event => {
+          const tile = event.currentTarget.ownerDocument.getElementById(tileId(item))
+          tile?.focus({ preventScroll: true })
+          tile?.scrollIntoView({ block: 'nearest' })
+        },
+      }, resolve(item.label) || item.id))),
+      h('div', { className: 'dsh-chooser-tiles' }, entries.map(item => h(ProviderTile, { key: item.id, id: tileId(item), item, t, callback, openLegacy: setLegacy }))),
+      (!entries.some(item => item.id === 'ssh') || !entries.some(item => item.id === 'wsl')) && h('p', { className: 'dsh-chooser-hint' }, t('moreTypes')),
+      h('div', { className: 'dsh-chooser-footer' }, h(Button, { onClick: cancel, disabled: busy }, t('cancel'))))
   }
 
   function FlowOccupant({ service, ...owner }) {
@@ -257,9 +397,8 @@ window.__ModuleLoader__.load({
 
   function localDefinition(ctx, t) {
     const source = createLocalPicker(ctx, globalThis.__DSH_DIRECTORY_PICKER__)
-    const local = props => h(LocalProvider, { ...props, t, source })
-    Object.defineProperty(local, 'selfFramed', { value: false })
-    return { id: 'local', label: () => t('local'), icon: '▣', render: local, order: 0 }
+    const render = props => h(LocalProvider, { ...props, t, source })
+    return { id: 'local', label: () => t('local'), description: () => t('localDesc'), render, renderInline: render, order: 0 }
   }
 
   function makeService(ctx, t) {
@@ -268,10 +407,10 @@ window.__ModuleLoader__.load({
       register: store.register,
       subscribe: store.subscribe,
       getSnapshot: store.getSnapshot,
-      entries: store.list,
-      render(props = {}) { return h(Chooser, { service, t, ...props }) },
-      open(props = {}) { return h(Chooser, { service, t, open: true, ...props }) },
-      dispose() { store.clear() },
+      entries: store.getSnapshot,
+      render({ open = true, ...props } = {}) { return open ? h(Chooser, { service, t, ...props }) : null },
+      open(props = {}) { return service.render({ ...props, open: true }) },
+      dispose: store.clear,
     }
     service.register(localDefinition(ctx, t))
     return service
@@ -281,7 +420,7 @@ window.__ModuleLoader__.load({
     for (const hole of ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow']) {
       ctx.slots.inject(hole, () => ctx.slots.register({
         name: hole,
-        id: 'dsh-ssh.workspace-chooser',
+        id: '@muou000/dsh-workspace-chooser',
         priority: -20,
         inject: () => ({ service }),
       }, FlowOccupant))
@@ -294,8 +433,6 @@ window.__ModuleLoader__.load({
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, labels), 'workspace chooser dictionaries')
       const t = text(ctx)
-      // A host can supply the registry; follow its lifetime without making it a
-      // prerequisite for starting this plugin when we are the provider.
       if (ctx.get('workspaceChooser', false)) {
         ctx.inject(['workspaceChooser'], host => {
           const service = host.workspaceChooser
@@ -307,7 +444,7 @@ window.__ModuleLoader__.load({
 
       const service = makeService(ctx, t)
       ctx.provide('workspaceChooser', service)
-      ctx.effect(() => () => service.dispose(), 'workspace chooser registry')
+      ctx.effect(() => service.dispose, 'workspace chooser registry')
       registerFlows(ctx, service)
     },
   }
