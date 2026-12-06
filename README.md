@@ -15,7 +15,7 @@
 
 1. 在 DSH **插件 → 添加插件** 中输入 `@muou000/dsh-workspace-chooser`，安装后确认它已启用。
 2. 按上表添加需要的扩展。如果此前只安装了 SSH 或 WSL，也请在插件页显式启用选择器。npm 会下载依赖，DSH 按当前配置中启用的插件决定加载哪些入口。
-3. 点击左侧 **工作区** 标题旁的添加按钮，或在新会话的工作区菜单中选择 **添加工作区**。选 **本地文件夹** 打开运行 DSH 的主机目录。启用扩展后，同一处还可以选 **新建远程工作区** 或 **WSL 文件夹**。
+3. 点击左侧 **工作区** 标题旁的添加按钮，或在新会话的工作区菜单中选择 **添加工作区**。选 **本地文件夹** 后，根据主机启用的方式，点击 **打开系统文件夹选择器** 或 **浏览文件夹** 选择目录。启用扩展后，同一处还可以选 **新建远程工作区** 或 **WSL 文件夹**。
 
 如果菜单里只有本地文件夹，先检查对应扩展是否启用。WSL 入口还需要 Windows 主机上的 WSL 服务可用。连接参数、发行版要求和终端用法见 [SSH 使用说明](https://github.com/muou000/dsh-ssh#readme) 和 [WSL 使用说明](https://github.com/muou000/dsh-wsl#readme)。
 
@@ -29,4 +29,4 @@ npm run build:client
 npm run check
 ```
 
-`npm run check` 包含 JavaScript 语法检查和 `npm pack --dry-run`。发布时，提交新的包版本和生成的 `client.js`，然后推送与版本一致的 `v<版本号>` 标签。GitHub Actions 使用仓库的 `NPM_TOKEN` 发布公开的 scoped 包。修改跨插件接口时，先发布选择器，待 npm 能解析新版本后再发布依赖它的扩展。[发布工作流](.github/workflows/publish.yml) · [MIT 许可证](LICENSE)
+`npm run check` 会核对构建产物、检查 JavaScript 语法、运行本地文件夹选择器回归测试，并执行 `npm pack --dry-run`。发布时，提交新的包版本和生成的 `client.js`，然后推送与版本一致的 `v<版本号>` 标签。GitHub Actions 使用仓库的 `NPM_TOKEN` 发布公开的 scoped 包。修改跨插件接口时，先发布选择器，待 npm 能解析新版本后再发布依赖它的扩展。[发布工作流](.github/workflows/publish.yml) · [MIT 许可证](LICENSE)
