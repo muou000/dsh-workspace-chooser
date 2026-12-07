@@ -36,3 +36,24 @@ test('disposing an older provider registration leaves its replacement active', (
   removeReplacement()
   assert.deepEqual(chooser.entries().map(entry => entry.id), ['local'])
 })
+
+test('the local card can invoke the native picker as soon as the grant is active', async () => {
+  const grants = new Map()
+  let picks = 0
+  const chooser = createChooserClient(() => ({})).makeService({
+    modules: {
+      manifest: { plugins: [{ id: '@deepseek-ai/dsh-client-ui-directory-picker-native' }] },
+      entries: { state: { subscribe: () => () => {} } },
+    },
+    effect: callback => callback(),
+    remoteAccess: { whenAccess: (action, callback) => grants.set(action, callback) },
+    uiWorkspace: { async pickDirectory() { picks++; return 'D:\\work' } },
+  }, key => key)
+  const [local] = chooser.entries()
+  assert.equal(local.getNativePicker(), undefined)
+  const revoke = grants.get('directoryPicker/pick')()
+  assert.equal(await local.getNativePicker()(), 'D:\\work')
+  assert.equal(picks, 1)
+  revoke()
+  assert.equal(local.getNativePicker(), undefined)
+})

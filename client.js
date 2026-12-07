@@ -44,61 +44,62 @@ window.__ModuleLoader__.load({
   const NS = 'dshSshChooser'
   const labels = {
     zh: {
-      title: '添加工作区', choose: '选择要添加的目录。', local: '本地文件夹', localDesc: 'DSH 主机上的目录',
+      title: '添加工作区', choose: '选择文件夹所在的位置。', local: '本地文件夹', localDesc: 'DSH 主机上的目录',
       native: '选择文件夹…', browse: '浏览文件夹', back: '返回', cancel: '取消', close: '关闭',
+      picking: '正在等待系统文件夹选择器…', adding: '正在添加工作区…', nativeError: '无法打开系统文件夹选择器。请重试。',
       open: '选择此文件夹', loading: '加载中…', empty: '没有子文件夹', edit: '输入路径', go: '前往',
       newFolder: '新建文件夹', create: '创建', folderName: '文件夹名称', unavailable: '此环境未启用本地文件夹选择器。',
-      continue: '打开选择器', moreTypes: '其他工作区类型由已启用且受当前主机支持的 SSH、WSL 插件提供。',
     },
     en: {
-      title: 'Add workspace', choose: 'Select a folder to add.', local: 'Local folder', localDesc: 'A directory on the DSH host',
+      title: 'Add workspace', choose: 'Choose where your folder is located.', local: 'Local folder', localDesc: 'A folder on the DSH host',
       native: 'Choose folder…', browse: 'Browse folders', back: 'Back', cancel: 'Cancel', close: 'Close',
+      picking: 'Waiting for the system folder picker…', adding: 'Adding workspace…', nativeError: 'Could not open the system folder picker. Try again.',
       open: 'Select this folder', loading: 'Loading…', empty: 'No subfolders', edit: 'Enter path', go: 'Go',
       newFolder: 'New folder', create: 'Create', folderName: 'Folder name', unavailable: 'Local folder selection is unavailable here.',
-      continue: 'Open picker', moreTypes: 'SSH and WSL are available when their plugins are enabled and supported by this host.',
     },
   }
 
   const styles = `
-    .dsh-chooser-root{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:16px;pointer-events:auto}
+    .dsh-chooser-root{position:fixed;inset:var(--dsh-frame-overlay-top,0px) 0 0;z-index:1000;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:20px;pointer-events:auto}
     .dsh-chooser-mask{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1)}
-    .dsh-chooser-card{position:relative;display:flex;flex-direction:column;gap:16px;box-sizing:border-box;width:min(100%,920px);max-height:calc(100dvh - 32px);overflow:auto;padding:clamp(14px,3vw,24px);border:1px solid var(--dsw-alias-border-l2);border-radius:16px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit}
-    .dsh-chooser-card[data-legacy]{width:min(100%,640px)}
-    .dsh-chooser-card:focus{outline:none}
-    .dsh-chooser-head,.dsh-chooser-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .dsh-chooser-head{justify-content:space-between}
-    .dsh-chooser-title{margin:0;font-size:18px;line-height:1.4;font-weight:650}
-    .dsh-chooser-sub,.dsh-chooser-hint,.dsh-chooser-description{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
+    .dsh-chooser-card{position:relative;display:flex;flex-direction:column;gap:20px;box-sizing:border-box;width:min(100%,720px);max-height:100%;min-height:0;overflow:auto;padding:clamp(16px,4vw,28px);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-panel,16px);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-prominent);font:inherit}
+    .dsh-chooser-card:focus,.dsh-chooser-title:focus{outline:none}
+    .dsh-chooser-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+    .dsh-chooser-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .dsh-chooser-title{margin:0;font-size:20px;line-height:1.4;font-weight:650}
+    .dsh-chooser-sub,.dsh-chooser-hint,.dsh-chooser-description{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.55}
     .dsh-chooser-sub{font-size:13px;margin-top:4px}
-    .dsh-chooser-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px}
+    .dsh-chooser-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
     .dsh-chooser-tiles:has(> :only-child){grid-template-columns:minmax(0,1fr)}
     .dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-    .dsh-chooser-jump{display:none}
-    @media (max-width:780px){
-      .dsh-chooser-tiles,.dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-      .dsh-chooser-tile:last-child:nth-child(odd){grid-column:1/-1}
-      .dsh-chooser-jump{display:flex}
-    }
-    @media (max-width:540px){
+    .dsh-chooser-tile{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-items:start;align-items:center;align-content:start;gap:12px 8px;min-width:0;padding:15px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-layer-2);color:inherit;text-align:start;font:inherit;cursor:pointer}
+    .dsh-chooser-tile:hover:not(:disabled):not([aria-disabled=true]){border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-interactive-bg-hover)}
+    .dsh-chooser-tile:disabled,.dsh-chooser-tile[aria-disabled=true]{cursor:default;opacity:.55}
+    .dsh-chooser-tile-copy{grid-column:1/-1;display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+    .dsh-chooser-tile-title{font-size:14px;line-height:1.4;font-weight:650}
+    .dsh-chooser-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-state-business-primary)}
+    .dsh-chooser-arrow{color:var(--dsw-alias-label-secondary);flex:none}
+    .dsh-chooser-tile>.dsh-chooser-arrow{grid-column:2;grid-row:1}
+    @media(max-width:640px){
       .dsh-chooser-tiles,.dsh-chooser-tiles:has(> :nth-child(2):last-child){grid-template-columns:minmax(0,1fr)}
+      .dsh-chooser-tile{grid-template-columns:auto minmax(0,1fr) auto;gap:11px;padding:12px}
+      .dsh-chooser-tile-copy{grid-column:2}
+      .dsh-chooser-tile>.dsh-chooser-arrow{grid-column:3}
     }
-    .dsh-chooser-tile{min-width:0;display:grid;align-content:start;gap:14px;padding:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;scroll-margin-block:12px}
-    .dsh-chooser-tile:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:-2px}
-    .dsh-chooser-tile-head{display:flex;gap:10px;align-items:flex-start}
-    .dsh-chooser-tile-title{margin:0;font-size:14px;line-height:20px;font-weight:650}
-    .dsh-chooser-icon{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
-    .dsh-chooser-local{min-width:0;display:grid;gap:10px}
+    .dsh-chooser-local{min-width:0;display:grid;gap:12px}
     .dsh-chooser-button,.dsh-chooser-input{box-sizing:border-box;min-height:32px;padding:5px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
     .dsh-chooser-button{cursor:pointer}
     .dsh-chooser-button:hover:not(:disabled),.dsh-chooser-item:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
     .dsh-chooser-button.dsh-chooser-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-2)}
     .dsh-chooser-button.dsh-chooser-primary:hover:not(:disabled){opacity:.85}
     .dsh-chooser-button:disabled,.dsh-chooser-item:disabled{opacity:.5;cursor:default}
-    .dsh-chooser-button:focus-visible,.dsh-chooser-input:focus-visible,.dsh-chooser-item:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px}
-    .dsh-chooser-close{min-width:32px;font-size:18px;line-height:1}
+    .dsh-chooser-button:focus-visible,.dsh-chooser-input:focus-visible,.dsh-chooser-item:focus-visible,.dsh-chooser-tile:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary);outline-offset:2px}
+    .dsh-chooser-nav,.dsh-chooser-close{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;border-color:transparent;background:transparent;color:var(--dsw-alias-label-secondary)}
+    .dsh-chooser-nav{padding-inline:6px;margin:0 0 8px -6px}
+    .dsh-chooser-close{width:32px;padding:0;flex:none}
     .dsh-chooser-input{flex:1;min-width:80px;width:100%}
-    .dsh-chooser-footer{display:flex;justify-content:flex-end}
-    .dsh-chooser-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:12px;overflow-wrap:anywhere}
+    .dsh-chooser-status{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px}
+    .dsh-chooser-error{margin:0;color:var(--dsw-alias-state-error-primary);font-size:13px;overflow-wrap:anywhere}
     .dsh-chooser-path{font:inherit;font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
     .dsh-chooser-browser-list{display:grid;gap:2px;max-height:160px;overflow:auto;padding:4px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px}
     .dsh-chooser-browser-list>.dsh-chooser-hint{padding:6px}
@@ -162,6 +163,11 @@ window.__ModuleLoader__.load({
       : children || '▰')
   }
 
+  function NavigationIcon({ kind }) {
+    const paths = { next: 'm9 6 6 6-6 6', back: 'M19 12H5m7-7-7 7 7 7', close: 'm6 6 12 12M18 6 6 18' }
+    return h('svg', { className: kind === 'next' ? 'dsh-chooser-arrow' : undefined, width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: paths[kind] }))
+  }
+
   function dialogKeys(event, dialog, onCancel) {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -174,24 +180,30 @@ window.__ModuleLoader__.load({
       .filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length)
     const first = focusable[0], last = focusable.at(-1), active = dialog.ownerDocument.activeElement
     if (!first) { event.preventDefault(); return }
-    if (event.shiftKey && (active === first || active === dialog)) { event.preventDefault(); last.focus() }
+    const beforeFirst = active === dialog || (dialog.contains(active) && (active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+    if (event.shiftKey && (active === first || beforeFirst)) { event.preventDefault(); last.focus() }
     else if (!event.shiftKey && active === last) { event.preventDefault(); first.focus() }
   }
 
-  function Frame({ t, children, onCancel, legacy = false }) {
+  function Frame({ children, onCancel, titleId, focusId }) {
     const cardRef = React.useRef(null)
     React.useLayoutEffect(() => {
       const dialog = cardRef.current
       const document = dialog.ownerDocument
-      const previous = document.activeElement
+      const opener = document.activeElement
       const keepFocus = event => { if (!dialog.contains(event.target)) dialog.focus() }
-      dialog.focus()
       document.addEventListener('focusin', keepFocus)
       return () => {
         document.removeEventListener('focusin', keepFocus)
-        if (previous?.isConnected && (dialog.contains(document.activeElement) || document.activeElement === document.body)) previous.focus()
+        if (opener?.isConnected && (dialog.contains(document.activeElement) || document.activeElement === document.body)) opener.focus()
       }
     }, [])
+    React.useLayoutEffect(() => {
+      const dialog = cardRef.current
+      const target = dialog.ownerDocument.getElementById(focusId) || dialog
+      dialog.scrollTop = 0
+      target.focus({ preventScroll: true })
+    }, [focusId])
     React.useEffect(() => {
       const dialog = cardRef.current
       const document = dialog.ownerDocument
@@ -209,8 +221,8 @@ window.__ModuleLoader__.load({
       h('div', { className: 'dsh-chooser-root' },
         h('div', { className: 'dsh-chooser-mask', 'aria-hidden': true, onMouseDown: onCancel }),
         h('div', {
-          className: 'dsh-chooser-card', role: 'dialog', 'aria-modal': true, 'aria-label': t('title'),
-          tabIndex: -1, ref: cardRef, 'data-legacy': legacy ? '' : undefined,
+          className: 'dsh-chooser-card', role: 'dialog', 'aria-modal': true, 'aria-labelledby': titleId,
+          tabIndex: -1, ref: cardRef,
           onKeyDown: event => dialogKeys(event, event.currentTarget, onCancel),
         }, children)))
   }
@@ -306,89 +318,103 @@ window.__ModuleLoader__.load({
         create && newName === null && h(Button, { onClick: () => setNewName(''), disabled: busy || loading || !!error || !listing }, t('newFolder'))))
   }
 
-  function LocalProvider({ t, source, onPicked, busy }) {
+  function LocalProvider({ t, source, onPicked, onPickNative, busy }) {
     const picker = React.useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
-    const [browse, setBrowse] = React.useState(false)
-    const [error, setError] = React.useState(null)
-    const [nativeBusy, setNativeBusy] = React.useState(false)
-    const pending = React.useRef(null)
-    React.useEffect(() => () => pending.current?.abort(), [])
-    const pickNative = async () => {
-      if (!picker.pick || busy || pending.current) return
-      const request = new AbortController()
-      pending.current = request
-      setNativeBusy(true)
-      setError(null)
-      try {
-        const path = await picker.pick()
-        if (!request.signal.aborted && path != null && source.getSnapshot().pick === picker.pick) onPicked(path)
-      } catch (reason) {
-        if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        pending.current = null
-        if (!request.signal.aborted) setNativeBusy(false)
-      }
-    }
-    const showBrowser = picker.list && (browse || !picker.pick)
     return h('div', { className: 'dsh-chooser-local' },
-      (picker.pick || (picker.list && !showBrowser)) && h('div', { className: 'dsh-chooser-actions' },
-        picker.pick && h(Button, { onClick: pickNative, disabled: busy || nativeBusy }, t('native')),
-        picker.list && !showBrowser && h(Button, { onClick: () => setBrowse(true), disabled: busy || nativeBusy }, t('browse'))),
-      !picker.pick && !picker.list && h('p', { className: 'dsh-chooser-hint' }, t('unavailable')),
-      nativeBusy && h('p', { className: 'dsh-chooser-hint', role: 'status' }, t('loading')),
-      error && h('p', { className: 'dsh-chooser-error', role: 'alert' }, error),
-      showBrowser && h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, busy: busy || nativeBusy }))
+      picker.pick && h('div', null, h(Button, { disabled: busy, onClick: onPickNative }, t('native'))),
+      picker.list && h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, busy }),
+      !picker.pick && !picker.list && h('p', { className: 'dsh-chooser-hint' }, t('unavailable')))
   }
 
   function resolve(value) { return typeof value === 'function' ? value() : value }
 
-  function ProviderTile({ id, item, t, callback, openLegacy }) {
+  function ProviderTile({ id, item, disabled, waiting, onClick }) {
     const title = resolve(item.label) || item.id
     const description = resolve(item.description)
-    return h('section', { id, className: 'dsh-chooser-tile', 'aria-label': title, tabIndex: -1 },
-      h('div', { className: 'dsh-chooser-tile-head' },
-        h(Icon, { kind: item.id }, item.icon),
-        h('div', null,
-          h('h3', { className: 'dsh-chooser-tile-title' }, title),
-          description && h('p', { className: 'dsh-chooser-description' }, description))),
-      typeof item.renderInline === 'function'
-        ? h(item.renderInline, callback)
-        : h(Button, { disabled: callback.busy, onClick: () => openLegacy(item.id) }, t('continue')))
+    return h('button', {
+      id, type: 'button', className: 'dsh-chooser-tile', disabled, 'aria-disabled': waiting || undefined,
+      'aria-labelledby': `${id}-title`, 'aria-describedby': description ? `${id}-desc` : undefined, onClick,
+    },
+    h(Icon, { kind: item.id }, item.icon),
+    h('span', { className: 'dsh-chooser-tile-copy' },
+      h('span', { id: `${id}-title`, className: 'dsh-chooser-tile-title' }, title),
+      description && h('span', { id: `${id}-desc`, className: 'dsh-chooser-description' }, description)),
+    h(NavigationIcon, { kind: 'next' }))
   }
 
   function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false }) {
     const entries = React.useSyncExternalStore(service.subscribe, service.getSnapshot, service.getSnapshot)
     const instance = React.useId()
-    const tileId = item => `${instance}-${item.id}`
-    const [legacy, setLegacy] = React.useState(provider || '')
-    const cancel = () => { if (!busy) onCancel?.() }
-    const callback = { onPicked: path => onPicked?.(path), onCancel: cancel, busy }
-    const current = entries.find(item => item.id === legacy && typeof item.renderInline !== 'function')
-    if (current) {
-      const back = () => { if (!busy) { setLegacy(''); onBack?.() } }
-      const child = h(current.render, { ...callback, onBack: back })
-      if (current.selfFramed || current.render.selfFramed) return child
-      return h(Frame, { t, onCancel: cancel, legacy: true },
-        h('div', { className: 'dsh-chooser-head' },
-          h('h2', { className: 'dsh-chooser-title' }, resolve(current.label) || current.id),
-          h(Button, { onClick: back, disabled: busy }, t('back'))), child)
+    const tileId = id => `${instance}-tile-${id}`
+    const [selected, setSelected] = React.useState(provider || '')
+    const [waiting, setWaiting] = React.useState(false)
+    const [busyProvider, setBusyProvider] = React.useState('')
+    const [error, setError] = React.useState(null)
+    const returnTo = React.useRef('')
+    const pending = React.useRef(null)
+    React.useEffect(() => () => pending.current?.abort(), [])
+
+    const current = entries.find(item => item.id === selected)
+    const titleId = current ? `${instance}-provider-${current.id}-heading` : `${instance}-heading`
+    const navigationBusy = busy || waiting || busyProvider === current?.id
+    const onBusyChange = React.useCallback(value => {
+      setBusyProvider(previous => value ? selected : previous === selected ? '' : previous)
+    }, [selected])
+    const cancel = () => { if (!navigationBusy && !pending.current) onCancel?.() }
+    const back = () => {
+      if (navigationBusy || pending.current) return
+      returnTo.current = selected
+      setError(null)
+      setSelected('')
+      onBack?.()
     }
-    return h(Frame, { t, onCancel: cancel },
-      h('div', { className: 'dsh-chooser-head' },
+    const callback = { onPicked: path => onPicked?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
+    async function select(item) {
+      if (busy || pending.current) return
+      setError(null)
+      const pick = item.getNativePicker?.()
+      if (!pick) {
+        setSelected(item.id)
+        return
+      }
+      const request = new AbortController()
+      pending.current = request
+      setWaiting(true)
+      try {
+        // Invoke the desktop bridge from the click itself, without another confirmation.
+        const path = await pick()
+        if (request.signal.aborted || path == null) return
+        if (service.getSnapshot().includes(item) && item.getNativePicker() === pick) onPicked?.(path)
+      } catch (reason) {
+        if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
+      } finally {
+        pending.current = null
+        if (!request.signal.aborted) setWaiting(false)
+      }
+    }
+
+    const renderInline = current?.renderInline
+    if (current && !renderInline && (current.selfFramed || current.render.selfFramed)) return h(current.render, callback)
+    const title = current ? resolve(current.label) || current.id : t('title')
+    const description = current ? resolve(current.pageDescription) : t('choose')
+    const focusId = !current && entries.some(item => item.id === returnTo.current) && !busy ? tileId(returnTo.current) : titleId
+    return h(Frame, { onCancel: cancel, titleId, focusId },
+      h('header', { className: 'dsh-chooser-head' },
         h('div', null,
-          h('h2', { className: 'dsh-chooser-title' }, t('title')),
-          h('p', { className: 'dsh-chooser-sub' }, t('choose'))),
-        h(Button, { onClick: cancel, disabled: busy, className: 'dsh-chooser-close', 'aria-label': t('close') }, '×')),
-      entries.length > 1 && h('div', { className: 'dsh-chooser-actions dsh-chooser-jump' }, entries.map(item => h(Button, {
-        key: item.id, 'aria-controls': tileId(item), onClick: event => {
-          const tile = event.currentTarget.ownerDocument.getElementById(tileId(item))
-          tile?.focus({ preventScroll: true })
-          tile?.scrollIntoView({ block: 'nearest' })
-        },
-      }, resolve(item.label) || item.id))),
-      h('div', { className: 'dsh-chooser-tiles' }, entries.map(item => h(ProviderTile, { key: item.id, id: tileId(item), item, t, callback, openLegacy: setLegacy }))),
-      (!entries.some(item => item.id === 'ssh') || !entries.some(item => item.id === 'wsl')) && h('p', { className: 'dsh-chooser-hint' }, t('moreTypes')),
-      h('div', { className: 'dsh-chooser-footer' }, h(Button, { onClick: cancel, disabled: busy }, t('cancel'))))
+          current && h(Button, { onClick: back, disabled: navigationBusy, className: 'dsh-chooser-nav' }, h(NavigationIcon, { kind: 'back' }), t('back')),
+          h('h2', { id: titleId, tabIndex: -1, className: 'dsh-chooser-title' }, title),
+          description && h('p', { className: 'dsh-chooser-sub' }, description)),
+        h(Button, { onClick: cancel, disabled: navigationBusy, className: 'dsh-chooser-close', 'aria-label': t('close') }, h(NavigationIcon, { kind: 'close' }))),
+      current
+        ? h(renderInline || current.render, {
+          ...callback, key: current.id, dedicated: !!renderInline,
+          onPickNative: current.getNativePicker ? () => { void select(current) } : undefined,
+        })
+        : h('div', { className: 'dsh-chooser-tiles', 'aria-busy': waiting }, entries.map(item => h(ProviderTile, {
+          key: item.id, id: tileId(item.id), item, disabled: busy, waiting, onClick: () => { void select(item) },
+        }))),
+      (waiting || busy) && h('p', { className: 'dsh-chooser-status', role: 'status' }, t(busy ? 'adding' : 'picking')),
+      error !== null && h('p', { className: 'dsh-chooser-error', role: 'alert' }, t('nativeError'), error && ` ${error}`))
   }
 
   function FlowOccupant({ service, ...owner }) {
@@ -398,7 +424,10 @@ window.__ModuleLoader__.load({
   function localDefinition(ctx, t) {
     const source = createLocalPicker(ctx, globalThis.__DSH_DIRECTORY_PICKER__)
     const render = props => h(LocalProvider, { ...props, t, source })
-    return { id: 'local', label: () => t('local'), description: () => t('localDesc'), render, renderInline: render, order: 0 }
+    return {
+      id: 'local', label: () => t('local'), description: () => t('localDesc'), order: 0,
+      render, renderInline: render, getNativePicker: () => source.getSnapshot().pick,
+    }
   }
 
   function makeService(ctx, t) {
