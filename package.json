@@ -13,11 +13,11 @@
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["index.js", "client.js", "client/*.js", "locale", "icon.svg", "README.md", "LICENSE", "cordis.patch.yml", "scripts", ".github"],
+  "files": ["index.js", "client.js", "locale/*.json", "icon.svg", "cordis.patch.yml"],
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
     "test": "node --test",
-    "check": "node scripts/build-client.mjs --check && node --check client.js && node --check client/folder-browser.js && npm test && npm pack --dry-run"
+    "check": "node scripts/build-client.mjs --check && node --check index.js && node --check client.js && npm test && npm pack --dry-run"
   },
   "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" },
   "dsh": {
