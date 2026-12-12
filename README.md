@@ -34,4 +34,6 @@ npm run check
 
 `npm run check` 会核对生成入口与源码是否一致、检查 JavaScript 语法、运行注册与目录选择回归测试，并执行 `npm pack --dry-run`。npm 包只分发运行所需文件、说明和许可证；开发请使用 Git 仓库。
 
-发布时，提交新的包版本和生成的 `client.js`，然后推送与版本一致的 `v<版本号>` 标签。GitHub Actions 直接检查已提交的入口，验证通过后使用仓库的 `NPM_TOKEN` 发布公开的 scoped 包。修改跨插件接口时，先发布选择器，待 npm 能解析新版本后再发布依赖它的扩展。[发布工作流](https://github.com/muou000/dsh-workspace-chooser/blob/main/.github/workflows/publish.yml) · [MIT 许可证](LICENSE)
+发布使用 [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)（OIDC），无需长期 npm 令牌。npm 上的可信发布者应选择 GitHub Actions，仓库为 `muou000/dsh-workspace-chooser`，工作流文件名为 `publish.yml`，环境名留空。
+
+提交新的包版本和生成的 `client.js`，推送与版本一致的 `v<版本号>` 标签。GitHub Actions 会在 Node.js 24 上检查已提交的入口，验证通过后发布并生成来源证明。修改跨插件接口时，先发布选择器，待 npm 能解析新版本后再发布依赖它的扩展。[发布工作流](https://github.com/muou000/dsh-workspace-chooser/blob/main/.github/workflows/publish.yml) · [MIT 许可证](LICENSE)

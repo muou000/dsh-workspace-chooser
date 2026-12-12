@@ -4,7 +4,7 @@
   "description": "Unified DSH workspace chooser with local-folder and provider extension support.",
   "type": "module",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/muou000/dsh-workspace-chooser.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/muou000/dsh-workspace-chooser.git" },
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org" },
   "exports": {
     ".": "./index.js",
