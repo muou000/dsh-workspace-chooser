@@ -3,8 +3,6 @@
 // the current peer's grants before exposing a button (including the OS bridge).
 export function createLocalPicker(ctx, desktop) {
   const { uiWorkspace, modules, remoteAccess } = ctx
-  const pick = typeof desktop?.pick === 'function'
-    ? () => desktop.pick() : () => uiWorkspace.pickDirectory()
   const list = (path, signal) => uiWorkspace.listDirectory(path, signal)
   const create = (path, name) => uiWorkspace.createDirectory(path, name)
   const grants = new Set()
@@ -13,16 +11,19 @@ export function createLocalPicker(ctx, desktop) {
 
   function refresh() {
     const plugins = modules.manifest.plugins
-    const native = plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-native')
-    const browse = plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-browse')
+    const native = grants.has('pick') && plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-native')
+    const browse = grants.has('list') && plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-browse')
+    // A pending dialog belongs to one uninterrupted picker lifetime.
+    const pick = native ? snapshot.pick ?? (typeof desktop?.pick === 'function'
+      ? () => desktop.pick() : () => uiWorkspace.pickDirectory()) : undefined
     const next = {
-      pick: native && grants.has('pick') ? pick : undefined,
-      list: browse && grants.has('list') ? list : undefined,
+      pick,
+      list: browse ? list : undefined,
       create: browse && grants.has('createDirectory') ? create : undefined,
     }
     if (next.pick === snapshot.pick && next.list === snapshot.list && next.create === snapshot.create) return
     snapshot = next
-    for (const listener of listeners) listener()
+    for (const listener of [...listeners]) listener()
   }
 
   for (const action of ['pick', 'list', 'createDirectory']) {

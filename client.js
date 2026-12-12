@@ -3,8 +3,6 @@ window.__ModuleLoader__.load({
   factory(require) {
     function createLocalPicker(ctx, desktop) {
   const { uiWorkspace, modules, remoteAccess } = ctx
-  const pick = typeof desktop?.pick === 'function'
-    ? () => desktop.pick() : () => uiWorkspace.pickDirectory()
   const list = (path, signal) => uiWorkspace.listDirectory(path, signal)
   const create = (path, name) => uiWorkspace.createDirectory(path, name)
   const grants = new Set()
@@ -13,16 +11,19 @@ window.__ModuleLoader__.load({
 
   function refresh() {
     const plugins = modules.manifest.plugins
-    const native = plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-native')
-    const browse = plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-browse')
+    const native = grants.has('pick') && plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-native')
+    const browse = grants.has('list') && plugins.some(row => row.id === '@deepseek-ai/dsh-client-ui-directory-picker-browse')
+    // A pending dialog belongs to one uninterrupted picker lifetime.
+    const pick = native ? snapshot.pick ?? (typeof desktop?.pick === 'function'
+      ? () => desktop.pick() : () => uiWorkspace.pickDirectory()) : undefined
     const next = {
-      pick: native && grants.has('pick') ? pick : undefined,
-      list: browse && grants.has('list') ? list : undefined,
+      pick,
+      list: browse ? list : undefined,
       create: browse && grants.has('createDirectory') ? create : undefined,
     }
     if (next.pick === snapshot.pick && next.list === snapshot.list && next.create === snapshot.create) return
     snapshot = next
-    for (const listener of listeners) listener()
+    for (const listener of [...listeners]) listener()
   }
 
   for (const action of ['pick', 'list', 'createDirectory']) {
@@ -328,18 +329,18 @@ window.__ModuleLoader__.load({
 
   function resolve(value) { return typeof value === 'function' ? value() : value }
 
-  function ProviderTile({ id, item, disabled, waiting, onClick }) {
+  function ProviderTile({ id, item, disabled, waiting, onClick, unavailable }) {
     const title = resolve(item.label) || item.id
-    const description = resolve(item.description)
+    const description = unavailable || resolve(item.description)
     return h('button', {
-      id, type: 'button', className: 'dsh-chooser-tile', disabled, 'aria-disabled': waiting || undefined,
+      id, type: 'button', className: 'dsh-chooser-tile', disabled: disabled || !!unavailable, 'aria-disabled': waiting || undefined,
       'aria-labelledby': `${id}-title`, 'aria-describedby': description ? `${id}-desc` : undefined, onClick,
     },
     h(Icon, { kind: item.id }, item.icon),
     h('span', { className: 'dsh-chooser-tile-copy' },
       h('span', { id: `${id}-title`, className: 'dsh-chooser-tile-title' }, title),
       description && h('span', { id: `${id}-desc`, className: 'dsh-chooser-description' }, description)),
-    h(NavigationIcon, { kind: 'next' }))
+    !unavailable && h(NavigationIcon, { kind: 'next' }))
   }
 
   function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false }) {
@@ -352,7 +353,9 @@ window.__ModuleLoader__.load({
     const [error, setError] = React.useState(null)
     const returnTo = React.useRef('')
     const pending = React.useRef(null)
-    React.useEffect(() => () => pending.current?.abort(), [])
+    const owner = React.useRef(onPicked)
+    React.useLayoutEffect(() => { owner.current = onPicked }, [onPicked])
+    React.useLayoutEffect(() => () => pending.current?.abort(), [])
 
     const current = entries.find(item => item.id === selected)
     const titleId = current ? `${instance}-provider-${current.id}-heading` : `${instance}-heading`
@@ -368,7 +371,7 @@ window.__ModuleLoader__.load({
       setSelected('')
       onBack?.()
     }
-    const callback = { onPicked: path => onPicked?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
+    const callback = { onPicked: path => owner.current?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
     async function select(item) {
       if (busy || pending.current) return
       setError(null)
@@ -378,15 +381,15 @@ window.__ModuleLoader__.load({
         return
       }
       const request = new AbortController()
+      const isCurrent = () => !request.signal.aborted && service.getSnapshot().includes(item) && item.getNativePicker() === pick
       pending.current = request
       setWaiting(true)
       try {
         // Invoke the desktop bridge from the click itself, without another confirmation.
         const path = await pick()
-        if (request.signal.aborted || path == null) return
-        if (service.getSnapshot().includes(item) && item.getNativePicker() === pick) onPicked?.(path)
+        if (path != null && isCurrent()) owner.current?.(path)
       } catch (reason) {
-        if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
+        if (isCurrent()) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
         pending.current = null
         if (!request.signal.aborted) setWaiting(false)
@@ -410,7 +413,7 @@ window.__ModuleLoader__.load({
           ...callback, key: current.id, dedicated: !!renderInline,
           onPickNative: current.getNativePicker ? () => { void select(current) } : undefined,
         })
-        : h('div', { className: 'dsh-chooser-tiles', 'aria-busy': waiting }, entries.map(item => h(ProviderTile, {
+        : h('div', { className: 'dsh-chooser-tiles', 'aria-busy': waiting }, entries.map(item => h(item.renderTile || ProviderTile, {
           key: item.id, id: tileId(item.id), item, disabled: busy, waiting, onClick: () => { void select(item) },
         }))),
       (waiting || busy) && h('p', { className: 'dsh-chooser-status', role: 'status' }, t(busy ? 'adding' : 'picking')),
@@ -424,9 +427,13 @@ window.__ModuleLoader__.load({
   function localDefinition(ctx, t) {
     const source = createLocalPicker(ctx, globalThis.__DSH_DIRECTORY_PICKER__)
     const render = props => h(LocalProvider, { ...props, t, source })
+    function LocalTile(props) {
+      const picker = React.useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
+      return h(ProviderTile, { ...props, unavailable: !picker.pick && !picker.list && t('unavailable') })
+    }
     return {
       id: 'local', label: () => t('local'), description: () => t('localDesc'), order: 0,
-      render, renderInline: render, getNativePicker: () => source.getSnapshot().pick,
+      render, renderInline: render, renderTile: LocalTile, getNativePicker: () => source.getSnapshot().pick,
     }
   }
 

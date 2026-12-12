@@ -48,6 +48,34 @@ test('native web calls pickDirectory and preserves cancellation', async () => {
   assert.deepEqual(calls, ['pick'])
 })
 
+test('a pending native picker survives unrelated refreshes but not a new grant or backend', () => {
+  const { source, allow, setBackend } = setup('native')
+  const revoke = allow('pick')
+  const original = source.getSnapshot()
+  allow('list')
+  setBackend('native')
+  assert.equal(source.getSnapshot(), original)
+  revoke()
+  allow('pick')
+  const renewed = source.getSnapshot().pick
+  assert.equal(typeof renewed, 'function')
+  assert.notEqual(renewed, original.pick)
+  setBackend('browse')
+  setBackend('native')
+  assert.notEqual(source.getSnapshot().pick, renewed)
+})
+
+test('creating requires a browsable parent and tracks list access independently', () => {
+  const { source, allow } = setup('browse')
+  allow('createDirectory')
+  assert.equal(source.getSnapshot().create, undefined)
+  const revokeList = allow('list')
+  assert.equal(typeof source.getSnapshot().create, 'function')
+  revokeList()
+  assert.equal(source.getSnapshot().create, undefined)
+  assert.equal(source.getSnapshot().list, undefined)
+})
+
 test('browse passes the abort signal and creates using the host path', async () => {
   const { source, allow, calls } = setup('browse')
   allow('pick')

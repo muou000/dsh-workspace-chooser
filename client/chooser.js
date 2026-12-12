@@ -291,18 +291,18 @@ export function createChooserClient(require) {
 
   function resolve(value) { return typeof value === 'function' ? value() : value }
 
-  function ProviderTile({ id, item, disabled, waiting, onClick }) {
+  function ProviderTile({ id, item, disabled, waiting, onClick, unavailable }) {
     const title = resolve(item.label) || item.id
-    const description = resolve(item.description)
+    const description = unavailable || resolve(item.description)
     return h('button', {
-      id, type: 'button', className: 'dsh-chooser-tile', disabled, 'aria-disabled': waiting || undefined,
+      id, type: 'button', className: 'dsh-chooser-tile', disabled: disabled || !!unavailable, 'aria-disabled': waiting || undefined,
       'aria-labelledby': `${id}-title`, 'aria-describedby': description ? `${id}-desc` : undefined, onClick,
     },
     h(Icon, { kind: item.id }, item.icon),
     h('span', { className: 'dsh-chooser-tile-copy' },
       h('span', { id: `${id}-title`, className: 'dsh-chooser-tile-title' }, title),
       description && h('span', { id: `${id}-desc`, className: 'dsh-chooser-description' }, description)),
-    h(NavigationIcon, { kind: 'next' }))
+    !unavailable && h(NavigationIcon, { kind: 'next' }))
   }
 
   function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false }) {
@@ -315,7 +315,9 @@ export function createChooserClient(require) {
     const [error, setError] = React.useState(null)
     const returnTo = React.useRef('')
     const pending = React.useRef(null)
-    React.useEffect(() => () => pending.current?.abort(), [])
+    const owner = React.useRef(onPicked)
+    React.useLayoutEffect(() => { owner.current = onPicked }, [onPicked])
+    React.useLayoutEffect(() => () => pending.current?.abort(), [])
 
     const current = entries.find(item => item.id === selected)
     const titleId = current ? `${instance}-provider-${current.id}-heading` : `${instance}-heading`
@@ -331,7 +333,7 @@ export function createChooserClient(require) {
       setSelected('')
       onBack?.()
     }
-    const callback = { onPicked: path => onPicked?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
+    const callback = { onPicked: path => owner.current?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
     async function select(item) {
       if (busy || pending.current) return
       setError(null)
@@ -341,15 +343,15 @@ export function createChooserClient(require) {
         return
       }
       const request = new AbortController()
+      const isCurrent = () => !request.signal.aborted && service.getSnapshot().includes(item) && item.getNativePicker() === pick
       pending.current = request
       setWaiting(true)
       try {
         // Invoke the desktop bridge from the click itself, without another confirmation.
         const path = await pick()
-        if (request.signal.aborted || path == null) return
-        if (service.getSnapshot().includes(item) && item.getNativePicker() === pick) onPicked?.(path)
+        if (path != null && isCurrent()) owner.current?.(path)
       } catch (reason) {
-        if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
+        if (isCurrent()) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
         pending.current = null
         if (!request.signal.aborted) setWaiting(false)
@@ -373,7 +375,7 @@ export function createChooserClient(require) {
           ...callback, key: current.id, dedicated: !!renderInline,
           onPickNative: current.getNativePicker ? () => { void select(current) } : undefined,
         })
-        : h('div', { className: 'dsh-chooser-tiles', 'aria-busy': waiting }, entries.map(item => h(ProviderTile, {
+        : h('div', { className: 'dsh-chooser-tiles', 'aria-busy': waiting }, entries.map(item => h(item.renderTile || ProviderTile, {
           key: item.id, id: tileId(item.id), item, disabled: busy, waiting, onClick: () => { void select(item) },
         }))),
       (waiting || busy) && h('p', { className: 'dsh-chooser-status', role: 'status' }, t(busy ? 'adding' : 'picking')),
@@ -387,9 +389,13 @@ export function createChooserClient(require) {
   function localDefinition(ctx, t) {
     const source = createLocalPicker(ctx, globalThis.__DSH_DIRECTORY_PICKER__)
     const render = props => h(LocalProvider, { ...props, t, source })
+    function LocalTile(props) {
+      const picker = React.useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
+      return h(ProviderTile, { ...props, unavailable: !picker.pick && !picker.list && t('unavailable') })
+    }
     return {
       id: 'local', label: () => t('local'), description: () => t('localDesc'), order: 0,
-      render, renderInline: render, getNativePicker: () => source.getSnapshot().pick,
+      render, renderInline: render, renderTile: LocalTile, getNativePicker: () => source.getSnapshot().pick,
     }
   }
 
