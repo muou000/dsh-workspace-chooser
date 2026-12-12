@@ -1,12 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { createChooserClient } from '../client/chooser.js'
 import { createLocalPicker } from '../client/local-picker.js'
+import { createDirectoryBrowser } from '../client/directory-browser.js'
 
 const entry = new URL('../client.js', import.meta.url)
 const source = `window.__ModuleLoader__.load({
   id: '@muou000/dsh-workspace-chooser',
   factory(require) {
     ${createLocalPicker.toString()}
+    ${createDirectoryBrowser.toString()}
     return (${createChooserClient.toString()})(require)
   },
 })

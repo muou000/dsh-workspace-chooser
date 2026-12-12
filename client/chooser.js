@@ -1,4 +1,5 @@
 import { createLocalPicker } from './local-picker.js'
+import { createDirectoryBrowser } from './directory-browser.js'
 
 // Each mounted client context owns its registrations and teardown.
 export function createChooserClient(require) {
@@ -12,6 +13,7 @@ export function createChooserClient(require) {
       picking: '正在等待系统文件夹选择器…', adding: '正在添加工作区…', nativeError: '无法打开系统文件夹选择器。请重试。',
       open: '选择此文件夹', loading: '加载中…', empty: '没有子文件夹', edit: '输入路径', go: '前往',
       newFolder: '新建文件夹', create: '创建', folderName: '文件夹名称', unavailable: '此环境未启用本地文件夹选择器。',
+      creating: '正在创建文件夹…', retry: '重试', truncated: '文件夹过多，仅显示部分结果。',
     },
     en: {
       title: 'Add workspace', choose: 'Choose where your folder is located.', local: 'Local folder', localDesc: 'A folder on the DSH host',
@@ -19,6 +21,7 @@ export function createChooserClient(require) {
       picking: 'Waiting for the system folder picker…', adding: 'Adding workspace…', nativeError: 'Could not open the system folder picker. Try again.',
       open: 'Select this folder', loading: 'Loading…', empty: 'No subfolders', edit: 'Enter path', go: 'Go',
       newFolder: 'New folder', create: 'Create', folderName: 'Folder name', unavailable: 'Local folder selection is unavailable here.',
+      creating: 'Creating folder…', retry: 'Retry', truncated: 'Only the first folders are shown.',
     },
   }
 
@@ -132,6 +135,7 @@ export function createChooserClient(require) {
   }
 
   function dialogKeys(event, dialog, onCancel) {
+    if (event.defaultPrevented || event.isComposing || event.nativeEvent?.isComposing) return
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -190,103 +194,77 @@ export function createChooserClient(require) {
         }, children)))
   }
 
-  function FolderBrowser({ t, list, create, onPicked, busy }) {
-    const [listing, setListing] = React.useState(null)
-    const [loading, setLoading] = React.useState(true)
-    const [error, setError] = React.useState(null)
-    const [editing, setEditing] = React.useState(false)
-    const [draft, setDraft] = React.useState('')
-    const [newName, setNewName] = React.useState(null)
-    const active = React.useRef(null)
+  function FolderBrowser({ t, list, create, onPicked, onBusyChange, busy }) {
+    const [view, setView] = React.useState({ loading: true })
+    const browser = React.useMemo(() => createDirectoryBrowser(list, setView, onBusyChange), [list, onBusyChange])
+    React.useLayoutEffect(() => {
+      void browser.load()
+      return browser.dispose
+    }, [browser])
+    const { listing, editor, draft, loading, creating, error, retryPath } = view
+    const newFolder = editor === 'create'
+    React.useLayoutEffect(() => {
+      if (newFolder && !create && !creating) browser.cancel()
+    }, [browser, newFolder, create, creating])
+
     const pathRef = React.useRef(null)
-    const closeEditor = (event, close) => {
-      if (event?.type === 'keydown') {
-        if (event.key !== 'Escape') return
-        event.preventDefault()
-        event.stopPropagation()
-      }
-      pathRef.current?.focus()
-      close()
-    }
-    const load = React.useCallback(async path => {
-      active.current?.abort()
-      const controller = new AbortController()
-      active.current = controller
-      setLoading(true)
-      setError(null)
-      try {
-        const value = await list(path || undefined, controller.signal)
-        if (!controller.signal.aborted) setListing(value)
-      } catch (reason) {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason))
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    }, [list])
-    React.useEffect(() => { load(); return () => active.current?.abort() }, [load])
     const entries = listing?.entries ?? []
     const parent = listing?.crumbs?.at(-2)
+    const disabled = busy || loading || !!editor
     const navigate = path => {
+      if (disabled) return
       pathRef.current?.focus()
-      load(path)
+      void browser.load(path)
     }
-    const submitPath = event => {
+    const closeEditor = () => {
+      if (busy || creating) return
+      pathRef.current?.focus()
+      browser.cancel()
+    }
+    const submit = event => {
       event.preventDefault()
-      if (!draft.trim()) return
-      setEditing(false)
-      navigate(draft.trim())
+      if (busy || loading || !draft.trim()) return
+      pathRef.current?.focus()
+      void browser.submit(create)
     }
-    const createFolder = async event => {
+    const onKeyDown = event => {
+      if (!editor || event.key !== 'Escape' || event.nativeEvent.isComposing) return
       event.preventDefault()
-      const name = (newName || '').trim()
-      if (!name || !create || !listing || loading || busy) return
-      active.current?.abort()
-      const request = new AbortController()
-      active.current = request
-      setLoading(true)
-      setError(null)
-      try {
-        const path = await create(listing.path, name)
-        if (request.signal.aborted) return
-        setNewName(null)
-        await load(path)
-      } catch (reason) {
-        if (!request.signal.aborted) {
-          setLoading(false)
-          setError(reason instanceof Error ? reason.message : String(reason))
-        }
-      }
+      event.stopPropagation()
+      closeEditor()
     }
-    return h(React.Fragment, null,
-      editing ? h('form', { className: 'dsh-chooser-actions', onSubmit: submitPath },
-        h('input', { className: 'dsh-chooser-input', value: draft, autoFocus: true, 'aria-label': t('edit'), onChange: event => setDraft(event.target.value), onKeyDown: event => closeEditor(event, () => setEditing(false)) }),
-        h(Button, { type: 'submit', disabled: busy || loading || !draft.trim() }, t('go')),
-        h(Button, { onClick: event => closeEditor(event, () => setEditing(false)) }, t('cancel')))
+    return h('div', { className: 'dsh-chooser-local', onKeyDown },
+      h('div', { ref: pathRef, tabIndex: -1, className: 'dsh-chooser-path', dir: 'auto' }, listing?.path || t('browse')),
+      editor ? h('form', { className: 'dsh-chooser-actions', onSubmit: submit },
+        h('input', {
+          className: 'dsh-chooser-input', value: draft, autoFocus: true, disabled: busy || loading,
+          'aria-label': t(newFolder ? 'folderName' : 'edit'), placeholder: t(newFolder ? 'folderName' : 'edit'),
+          onChange: event => browser.change(event.target.value),
+        }),
+        h(Button, { type: 'submit', disabled: busy || loading || !draft.trim() }, t(newFolder ? 'create' : 'go')),
+        h(Button, { disabled: busy || creating, onClick: closeEditor }, t('cancel')))
         : h('div', { className: 'dsh-chooser-actions' },
           parent && h(Button, { onClick: () => navigate(parent.path), disabled: busy || loading, title: parent.path }, `↑ ${parent.name}`),
-          h(Button, { onClick: () => { setDraft(listing?.path ?? ''); setEditing(true) }, disabled: busy || loading }, t('edit'))),
-      h('div', { ref: pathRef, tabIndex: -1, className: 'dsh-chooser-path', dir: 'auto' }, listing?.path || t('browse')),
-      error && h('div', { className: 'dsh-chooser-error', role: 'alert' }, error),
+          h(Button, { onClick: () => browser.edit('path'), disabled }, t('edit')),
+          create && h(Button, { onClick: () => browser.edit('create'), disabled: disabled || !listing }, t('newFolder')),
+          h(Button, { className: 'dsh-chooser-primary', onClick: () => onPicked(listing.path), disabled: disabled || !listing?.path || !!error }, t('open'))),
+      error && h('div', { className: 'dsh-chooser-actions' },
+        h('span', { className: 'dsh-chooser-error', role: 'alert' }, error),
+        !editor && h(Button, { onClick: () => navigate(retryPath), disabled }, t('retry')),
+        !editor && listing && h(Button, { onClick: closeEditor, disabled }, t('cancel'))),
+      !loading && listing?.truncated && h('div', { className: 'dsh-chooser-hint', role: 'status' }, t('truncated')),
       h('div', { className: 'dsh-chooser-browser-list', 'aria-busy': loading },
-        loading && h('div', { className: 'dsh-chooser-hint', role: 'status' }, t('loading')),
+        loading && h('div', { className: 'dsh-chooser-hint', role: 'status' }, t(creating ? 'creating' : 'loading')),
         !loading && !error && listing && entries.length === 0 && h('div', { className: 'dsh-chooser-hint' }, t('empty')),
-        !loading && entries.map(entry => h('button', { key: entry.path, type: 'button', className: 'dsh-chooser-item', onClick: () => navigate(entry.path), disabled: busy, title: entry.path },
-          h('span', { 'aria-hidden': true }, '›'), h('span', null, entry.name)))),
-      create && newName !== null && h('form', { className: 'dsh-chooser-actions', onSubmit: createFolder },
-        h('input', { className: 'dsh-chooser-input', value: newName, autoFocus: true, 'aria-label': t('folderName'), placeholder: t('folderName'), onChange: event => setNewName(event.target.value), onKeyDown: event => closeEditor(event, () => setNewName(null)) }),
-        h(Button, { type: 'submit', disabled: busy || loading || !newName.trim() }, t('create')),
-        h(Button, { disabled: loading, onClick: event => closeEditor(event, () => setNewName(null)) }, t('cancel'))),
-      h('div', { className: 'dsh-chooser-actions' },
-        h(Button, { className: 'dsh-chooser-primary', onClick: () => onPicked(listing.path), disabled: busy || loading || !!error || !listing?.path }, t('open')),
-        create && newName === null && h(Button, { onClick: () => setNewName(''), disabled: busy || loading || !!error || !listing }, t('newFolder'))))
+        !loading && entries.map(entry => h('button', { key: entry.path, type: 'button', className: 'dsh-chooser-item', onClick: () => navigate(entry.path), disabled, title: entry.path },
+          h('span', { 'aria-hidden': true }, '›'), h('span', null, entry.name)))))
   }
 
-  function LocalProvider({ t, source, onPicked, onPickNative, busy }) {
+  function LocalProvider({ t, source, onPicked, onPickNative, onBusyChange, busy }) {
     const picker = React.useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
-    return h('div', { className: 'dsh-chooser-local' },
-      picker.pick && h('div', null, h(Button, { disabled: busy, onClick: onPickNative }, t('native'))),
-      picker.list && h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, busy }),
-      !picker.pick && !picker.list && h('p', { className: 'dsh-chooser-hint' }, t('unavailable')))
+    if (picker.list) return h(FolderBrowser, { t, list: picker.list, create: picker.create, onPicked, onBusyChange, busy })
+    if (picker.pick) return h('div', null, h(Button, { disabled: busy, onClick: onPickNative }, t('native')))
+    return h('p', { className: 'dsh-chooser-hint' }, t('unavailable'))
   }
 
   function resolve(value) { return typeof value === 'function' ? value() : value }
