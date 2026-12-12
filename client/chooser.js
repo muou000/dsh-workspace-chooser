@@ -5,7 +5,7 @@ import { createDirectoryBrowser } from './directory-browser.js'
 export function createChooserClient(require) {
   const React = require('react')
   const h = React.createElement
-  const NS = 'dshSshChooser'
+  const NS = 'dshWorkspaceChooser'
   const labels = {
     zh: {
       title: '添加工作区', choose: '选择文件夹所在的位置。', local: '本地文件夹', localDesc: 'DSH 主机上的目录',
@@ -52,10 +52,10 @@ export function createChooserClient(require) {
       .dsh-chooser-tile-copy{grid-column:2}
       .dsh-chooser-tile>.dsh-chooser-arrow{grid-column:3}
     }
-    .dsh-chooser-local{min-width:0;display:grid;gap:12px}
+    .dsh-chooser-local{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
     .dsh-chooser-button,.dsh-chooser-input{box-sizing:border-box;min-height:32px;padding:5px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px}
-    .dsh-chooser-button{cursor:pointer}
-    .dsh-chooser-button:hover:not(:disabled),.dsh-chooser-item:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+    .dsh-chooser-button{cursor:pointer;max-width:100%;overflow-wrap:anywhere}
+    .dsh-chooser-button:not(.dsh-chooser-primary):hover:not(:disabled),.dsh-chooser-item:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
     .dsh-chooser-button.dsh-chooser-primary{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-layer-2)}
     .dsh-chooser-button.dsh-chooser-primary:hover:not(:disabled){opacity:.85}
     .dsh-chooser-button:disabled,.dsh-chooser-item:disabled{opacity:.5;cursor:default}
@@ -72,14 +72,6 @@ export function createChooserClient(require) {
     .dsh-chooser-item{display:flex;align-items:center;gap:8px;min-width:0;width:100%;padding:6px 8px;border:0;border-radius:6px;background:transparent;text-align:start;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer}
     .dsh-chooser-item span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   `
-
-  function text(ctx) {
-    const translate = ctx.locale.bind(NS)
-    return key => {
-      const value = translate(key)
-      return value && value !== key ? value : labels.en[key] ?? key
-    }
-  }
 
   function registerStore() {
     const entries = new Map()
@@ -167,9 +159,10 @@ export function createChooserClient(require) {
     }, [])
     React.useLayoutEffect(() => {
       const dialog = cardRef.current
-      const target = dialog.ownerDocument.getElementById(focusId) || dialog
+      const target = dialog.ownerDocument.getElementById(focusId)
       dialog.scrollTop = 0
-      target.focus({ preventScroll: true })
+      if (target && !target.disabled) target.focus({ preventScroll: true })
+      else dialog.focus({ preventScroll: true })
     }, [focusId])
     React.useEffect(() => {
       const dialog = cardRef.current
@@ -287,37 +280,46 @@ export function createChooserClient(require) {
     const entries = React.useSyncExternalStore(service.subscribe, service.getSnapshot, service.getSnapshot)
     const instance = React.useId()
     const tileId = id => `${instance}-tile-${id}`
-    const [selected, setSelected] = React.useState(provider || '')
+    // A replacement with the same id must not reopen an unmounted provider.
+    const [selected, setSelected] = React.useState(() => entries.find(item => item.id === provider))
     const [waiting, setWaiting] = React.useState(false)
-    const [busyProvider, setBusyProvider] = React.useState('')
+    const [busyProvider, setBusyProvider] = React.useState(null)
     const [error, setError] = React.useState(null)
     const returnTo = React.useRef('')
     const pending = React.useRef(null)
-    const owner = React.useRef(onPicked)
-    React.useLayoutEffect(() => { owner.current = onPicked }, [onPicked])
+    const owner = React.useRef(null)
+    const current = entries.includes(selected) ? selected : undefined
+    React.useLayoutEffect(() => {
+      owner.current = { provider: current, onPicked }
+      return () => { owner.current = null }
+    }, [current, onPicked])
     React.useLayoutEffect(() => () => pending.current?.abort(), [])
 
-    const current = entries.find(item => item.id === selected)
     const titleId = current ? `${instance}-provider-${current.id}-heading` : `${instance}-heading`
-    const navigationBusy = busy || waiting || busyProvider === current?.id
+    const navigationBusy = busy || waiting || (!!current && busyProvider === current)
     const onBusyChange = React.useCallback(value => {
-      setBusyProvider(previous => value ? selected : previous === selected ? '' : previous)
-    }, [selected])
+      setBusyProvider(previous => value ? current : previous === current ? null : previous)
+    }, [current])
     const cancel = () => { if (!navigationBusy && !pending.current) onCancel?.() }
     const back = () => {
       if (navigationBusy || pending.current) return
-      returnTo.current = selected
+      returnTo.current = current.id
       setError(null)
-      setSelected('')
+      setSelected(null)
       onBack?.()
     }
-    const callback = { onPicked: path => owner.current?.(path), onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting }
+    const callback = {
+      onPicked(path) {
+        if (owner.current?.provider === current && service.getSnapshot().includes(current)) owner.current.onPicked?.(path)
+      },
+      onBack: back, onCancel: cancel, onBusyChange, busy: busy || waiting,
+    }
     async function select(item) {
       if (busy || pending.current) return
       setError(null)
       const pick = item.getNativePicker?.()
       if (!pick) {
-        setSelected(item.id)
+        setSelected(item)
         return
       }
       const request = new AbortController()
@@ -327,7 +329,7 @@ export function createChooserClient(require) {
       try {
         // Invoke the desktop bridge from the click itself, without another confirmation.
         const path = await pick()
-        if (path != null && isCurrent()) owner.current?.(path)
+        if (path != null && isCurrent()) owner.current?.onPicked?.(path)
       } catch (reason) {
         if (isCurrent()) setError(reason instanceof Error ? reason.message : String(reason))
       } finally {
@@ -408,7 +410,7 @@ export function createChooserClient(require) {
     makeService,
     apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, labels), 'workspace chooser dictionaries')
-      const t = text(ctx)
+      const t = ctx.locale.bind(NS)
       if (ctx.get('workspaceChooser', false)) {
         ctx.inject(['workspaceChooser'], host => {
           const service = host.workspaceChooser

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "工作区选择器",
-    "description": "提供统一的 DSH 工作区选择器，支持本地文件夹，并为 WSL 和远程工作区 provider 提供扩展入口。"
+    "description": "在“添加工作区”中选择 DSH 主机上的本地文件夹。启用对应扩展后，还可选择 SSH 或 WSL 工作区。"
   }
 }
