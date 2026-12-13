@@ -1,6 +1,6 @@
 {
   "name": "@muou000/dsh-workspace-chooser",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Unified DSH workspace chooser with local-folder and provider extension support.",
   "type": "module",
   "license": "MIT",
@@ -19,7 +19,7 @@
     "test": "node --test",
     "check": "node scripts/build-client.mjs --check && node --check index.js && node --check client.js && npm test && npm pack --dry-run"
   },
-  "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0" },
+  "engines": { "node": ">=22", "dsh": ">=0.2.2-rc.5 <0.3.0 || >=0.3.0-rc.1 <0.4.0" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
