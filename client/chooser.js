@@ -276,8 +276,10 @@ export function createChooserClient(require) {
     !unavailable && h(NavigationIcon, { kind: 'next' }))
   }
 
-  function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false }) {
-    const entries = React.useSyncExternalStore(service.subscribe, service.getSnapshot, service.getSnapshot)
+  function Chooser({ service, t, provider, onPicked, onBack, onCancel, busy = false, localOnly = false }) {
+    const all = React.useSyncExternalStore(service.subscribe, service.getSnapshot, service.getSnapshot)
+    // Editing an environment adds a directory, not another workspace.
+    const entries = localOnly ? all.filter(item => item.id === 'local') : all
     const instance = React.useId()
     const tileId = id => `${instance}-tile-${id}`
     // A replacement with the same id must not reopen an unmounted provider.
@@ -395,12 +397,12 @@ export function createChooserClient(require) {
   }
 
   function registerFlows(ctx, service) {
-    for (const hole of ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow']) {
+    for (const hole of ['conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow', 'workspace.dialogs.directoryFlow']) {
       ctx.slots.inject(hole, () => ctx.slots.register({
         name: hole,
         id: '@muou000/dsh-workspace-chooser',
         priority: -20,
-        inject: () => ({ service }),
+        inject: () => ({ service, localOnly: hole === 'workspace.dialogs.directoryFlow' }),
       }, FlowOccupant))
     }
   }

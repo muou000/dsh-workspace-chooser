@@ -32,7 +32,9 @@ test('the distributed factory registers all directory flows and releases its ser
       inject(name, setup) { cleanup.push(setup()) },
       register(entry) {
         assert.equal(entry.id, manifest.name)
-        flows.set(entry.name, entry.inject().service)
+        const { service, localOnly } = entry.inject()
+        assert.equal(localOnly, entry.name === 'workspace.dialogs.directoryFlow')
+        flows.set(entry.name, service)
         return () => flows.delete(entry.name)
       },
     },
@@ -40,7 +42,7 @@ test('the distributed factory registers all directory flows and releases its ser
     remoteAccess: { whenAccess() {} },
   })
   assert.deepEqual([...flows.keys()].sort(), [
-    'conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.picker.directoryFlow',
+    'conversation.hero.workspace.directoryFlow', 'sidebar.workspaces.directoryFlow', 'workspace.dialogs.directoryFlow', 'workspace.picker.directoryFlow',
   ])
   for (const registered of flows.values()) assert.equal(registered, service)
   assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
